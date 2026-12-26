@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binance RSI Alert</title>
+<style>
+  :root { --bg:#0e1116; --card:#171b22; --line:#262c36; --text:#e8eaed; --muted:#8b93a1; --green:#2ebd85; --red:#f6465d; --gold:#f0b90b; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif; padding:32px 16px; }
+  main { max-width:880px; margin:auto; }
+  h1 { font-size:22px; } h1 b { color:var(--gold); }
+  h2 { font-size:15px; margin:28px 0 10px; }
+  .muted { color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow-x:auto; }
+  .notice { padding:12px 16px; margin-top:16px; border-color:var(--gold); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th,td { text-align:right; padding:12px 16px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-size:12px; font-weight:500; }
+  th:first-child,td:first-child { text-align:left; }
+  tr:last-child td { border:0; }
+  .below { color:var(--green); } .error { color:var(--red); }
+  .empty { padding:20px 16px; }
+  @media (max-width:600px) { th,td { padding:10px 8px; }  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Binance Futures <b>RSI</b> Alert</h1>
+  <p class="muted" id="summary">Loading…</p>
+  <div class="card notice" id="notice" hidden></div>
+  <h2>25 lowest RSI right now</h2>
+  <div class="card"><table>
+    <thead><tr><th>Pair</th><th>Price</th><th>RSI</th></tr></thead>
+    <tbody id="markets"></tbody>
+  </table></div>
+  <h2>Recent alerts</h2>
+  <div class="card" id="alerts"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const price = (p) => p.toLocaleString("en-US", { maximumSignificantDigits: 7 });
+
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    const c = s.config;
+    $("summary").textContent = `USDT-M perpetuals · RSI(${c.period}) on ${c.interval} candles · alert below ${c.threshold} · ` +
+      `${s.live} of ${s.pairs} pairs live`;
+    const problems = [s.error && `Problem: ${s.error}`, !s.telegramReady && "Telegram is off on this server."].filter(Boolean);
+    $("notice").hidden = !problems.length;
+    $("notice").textContent = problems.join(" ");
+    $("markets").innerHTML = s.lowest.map((m) =>
+      `<tr><td><strong>${esc(m.symbol)}</strong></td><td>${price(m.price)}</td><td class="${m.rsi < c.threshold ? "below" : ""}"><strong>${m.rsi.toFixed(2)}</strong></td></tr>`).join("")
+      || `<tr><td colspan="3" class="muted">No data yet.</td></tr>`;
+    $("alerts").innerHTML = s.alerts.length
+      ? `<table><thead><tr><th>Time</th><th>Pair</th><th>RSI</th><th>Price</th></tr></thead><tbody>${s.alerts.map((a) =>
+          `<tr><td>${new Date(a.time).toLocaleTimeString()}</td><td>${esc(a.symbol)}</td><td class="below">${a.rsi.toFixed(2)}</td><td>${price(a.price)}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="empty muted">No alerts yet. One appears when a pair's RSI goes below ${c.threshold}.</p>`;
+  } catch {
+    $("summary").textContent = "Can't reach the server, retrying…";
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
